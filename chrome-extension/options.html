@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Five9 Agent Desktop options</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; color: #111827; }
+    label { display: block; margin-top: 14px; font-weight: 600; }
+    .hint { font-weight: 400; color: #6b7280; font-size: 12px; margin-top: 2px; }
+    input[type=text], input[type=number], select, textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; margin-top: 4px; }
+    .check { display: flex; gap: 8px; align-items: center; }
+    .locked { color: #92400e; font-size: 12px; font-weight: 400; }
+    #status { margin-left: 12px; }
+    #status.error { color: #b91c1c; }
+    button { margin-top: 20px; padding: 6px 14px; }
+  </style>
+</head>
+<body>
+  <h1>Five9 Agent Desktop options</h1>
+  <p class="hint">Fields locked by your organization's policy cannot be changed. Changes apply the next time the adapter window is opened.</p>
+  <form id="form"></form>
+  <script src="config.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "ExtensionInstallForcelist": [
+    "EXTENSION_ID;https://your-host.example.com/five9-adt/update.xml"
+  ],
+  "3rdparty": {
+    "extensions": {
+      "EXTENSION_ID": {
+        "region": "us",
+        "idpLoginUrl": "https://sso.mycompany.com/login",
+        "autoSsoLogin": true,
+        "fis2RelayState": false,
+        "hookApi": true,
+        "blockedHooks": ["beforeDisposition"],
+        "blockedHookMessage": "Disposition changes are disabled by policy.",
+        "verticalThreshold": "300px",
+        "anchorSide": "right",
+        "windowWidth": 400,
+        "autoOpen": true
+      }
+    }
+  }
+}

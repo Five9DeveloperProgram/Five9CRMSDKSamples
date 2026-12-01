@@ -1,0 +1,95 @@
+{
+  "type": "object",
+  "properties": {
+    "region": {
+      "type": "string",
+      "enum": [
+        "us",
+        "ca",
+        "uk",
+        "eu"
+      ],
+      "title": "Region",
+      "description": "Five9 region for the Agent Desktop Toolkit adapter: us (app.five9.com), ca (app.ca.five9.com), uk (app.five9.eu) or eu (app.eu.five9.com). Default: us."
+    },
+    "adapterUrl": {
+      "type": "string",
+      "title": "Adapter URL override",
+      "description": "Optional full adapter URL. When set it replaces the URL derived from region."
+    },
+    "idpLoginUrl": {
+      "type": "string",
+      "title": "IdP-initiated login URL",
+      "description": "Passed to the adapter as idpLoginUrl."
+    },
+    "autoSsoLogin": {
+      "type": "boolean",
+      "title": "Auto SSO login",
+      "description": "Adds autoSsoLogin=true. Only used when idpLoginUrl is set. Default: false."
+    },
+    "fis2RelayState": {
+      "type": "boolean",
+      "title": "FIS2 RelayState",
+      "description": "Wraps idpLoginUrl with RelayState (adapter URL + f9idplogin=true). Only used when idpLoginUrl is set. Default: false."
+    },
+    "hookApi": {
+      "type": "boolean",
+      "title": "Hook API",
+      "description": "Adds f9hookapi=true and registers hook handlers. Default: true."
+    },
+    "blockedHooks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "title": "Blocked hooks",
+      "description": "Hook names (for example beforeClickToDial, beforeDisposition) that are rejected instead of proceeding. All other hooks proceed."
+    },
+    "blockedHookMessage": {
+      "type": "string",
+      "title": "Blocked hook message",
+      "description": "Message returned to the adapter when a blocked hook is rejected."
+    },
+    "verticalThreshold": {
+      "type": "string",
+      "title": "Vertical layout threshold",
+      "description": "Value for f9verticalthreshold. Default: 300px. Set to an empty string to disable."
+    },
+    "anchorSide": {
+      "type": "string",
+      "enum": [
+        "right",
+        "left"
+      ],
+      "title": "Anchor side",
+      "description": "Which edge of the Chrome window the adapter window docks to. Default: right."
+    },
+    "windowWidth": {
+      "type": "integer",
+      "minimum": 280,
+      "maximum": 1200,
+      "title": "Window width (px)",
+      "description": "Initial width of the adapter window. Default: 400."
+    },
+    "autoOpen": {
+      "type": "boolean",
+      "title": "Open at browser startup",
+      "description": "Open the adapter window automatically when Chrome starts. Default: false."
+    },
+    "allowCustomScript": {
+      "type": "boolean",
+      "title": "Allow custom script",
+      "description": "Set to false to disable custom JavaScript, including anything users enter on the options page. Default: true."
+    },
+    "customScriptUrl": {
+      "type": "string",
+      "title": "Custom script URL",
+      "description": "HTTPS URL of a JavaScript file to run in the sandbox. Must send CORS headers (Access-Control-Allow-Origin) unless the extension has host access to it."
+    },
+    "customScript": {
+      "type": "string",
+      "title": "Custom script",
+      "description": "JavaScript to run in the sandbox after the URL script. Receives a \"five9\" object (five9.hooks, five9.on, five9.log)."
+    }
+  }
+}

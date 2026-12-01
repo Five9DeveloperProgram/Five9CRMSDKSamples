@@ -1,0 +1,21 @@
+Windows Registry Editor Version 5.00
+
+; Replace EXTENSION_ID. Use HKEY_LOCAL_MACHINE for machine policy.
+; Extension settings: HKLM\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\<id>\policy
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist]
+"1"="EXTENSION_ID;https://your-host.example.com/five9-adt/update.xml"
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\EXTENSION_ID\policy]
+"region"="us"
+"idpLoginUrl"="https://sso.mycompany.com/login"
+"autoSsoLogin"=dword:00000001
+"fis2RelayState"=dword:00000000
+"hookApi"=dword:00000001
+"verticalThreshold"="300px"
+"anchorSide"="right"
+"windowWidth"=dword:00000190
+"autoOpen"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\EXTENSION_ID\policy\blockedHooks]
+"1"="beforeDisposition"

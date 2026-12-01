@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Five9 Agent Desktop Toolkit Docked Window",
+  "description": "Opens the Five9 Agent Desktop Toolkit in a separate window docked to the current Chrome window. Configured by enterprise policy.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "105",
+  "action": {
+    "default_title": "Toggle Five9 Agent Desktop"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.five9.com/*",
+    "https://*.five9.eu/*"
+  ],
+  "storage": {
+    "managed_schema": "managed_schema.json"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "sandbox": {
+    "pages": [
+      "sandbox.html"
+    ]
+  },
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts; script-src 'self' 'unsafe-eval' 'unsafe-inline'; object-src 'self'"
+  },
+  "optional_host_permissions": [
+    "https://*/*"
+  ]
+}
