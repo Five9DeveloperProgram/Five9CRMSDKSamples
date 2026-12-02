@@ -9,7 +9,8 @@
     "prepare:site": "node scripts/prepare-site.js",
     "start": "npm run prepare:site && http-server _site -a localhost -p 8080 -c-1 --no-dotfiles -d false -o /embedded-sample-2026.html",
     "start:https": "npm start -- --ssl --cert ../five9-localhost.pem --key ../five9-localhost-key.pem",
-    "test": "playwright test"
+    "test": "playwright test",
+    "logsink": "node scripts/log-sink.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.0",
