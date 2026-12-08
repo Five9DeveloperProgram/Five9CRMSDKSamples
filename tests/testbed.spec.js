@@ -140,6 +140,130 @@ test('SDK failures are logged without uncaught errors', async ({ page }) => {
     await expect(page.locator('#eventLog')).toContainText('Synthetic failure');
 });
 
+async function mockCampaigns(page, config = {}, response = {}) {
+    await page.evaluate(({ config, response }) => {
+        const api = window.Five9.CrmSdk.interactionApi();
+        api.getMetadata = () => Promise.resolve({ agentId: 42, tenantId: 7 });
+        api.executeRestApi = params => {
+            window.testSdk.calls.push({ name: 'executeRestApi', params });
+            const body = params.path.endsWith('/campaigns_config')
+                ? { campaignIds: ['2', '3'], defaultCampaignId: '2', selectAllowed: true, selectNoneAllowed: false, ...config }
+                : [{ id: '1', name: 'Not available' }, { id: 2, name: 'Manual Default' }, { id: '3', name: ' Exact Campaign ' }];
+            return Promise.resolve({ status: 200, response: JSON.stringify(body), ...response });
+        };
+    }, { config, response });
+}
+
+test('campaign selector retrieves manual-call permissions and dials with the exact selected name', async ({ page }) => {
+    await expect(page.locator('#loadCampaignsButton')).toBeDisabled();
+    await signIn(page);
+    await mockCampaigns(page);
+    await page.locator('#loadCampaignsButton').click();
+    await expect(page.locator('#agentCampaign')).toHaveValue('Manual Default');
+    await expect(page.locator('#agentCampaign option')).toHaveText(['Select a campaign', 'Manual Default', ' Exact Campaign ']);
+    await expect(page.locator('#campaignName')).toBeDisabled();
+    await expect(page.locator('#useCurrentCampaign')).not.toBeChecked();
+    await expect(page.locator('#useCurrentCampaign')).toBeDisabled();
+    expect(await page.evaluate(() => window.testSdk.calls.filter(call => call.name === 'executeRestApi').map(call => call.params))).toEqual([
+        { path: '/appsvcs/rs/svc/agents/42/campaigns_config', method: 'GET', payload: null },
+        { path: '/appsvcs/rs/svc/orgs/7/campaigns', method: 'GET', payload: null }
+    ]);
+    await page.locator('#agentCampaign').selectOption(' Exact Campaign ');
+    await page.locator('#clickToDialButton').click();
+    const dial = await page.evaluate(() => window.testSdk.calls.at(-1));
+    expect(dial.params.click2DialData.preselectedCampaignName).toBe(' Exact Campaign ');
+    expect(dial.params.click2DialData).not.toHaveProperty('useCurrentlySelectedCampaign');
+});
+
+test('campaign settings lock the default and require selection when none is forbidden', async ({ page }) => {
+    await signIn(page);
+    await mockCampaigns(page, { selectAllowed: false });
+    await page.locator('#loadCampaignsButton').click();
+    await expect(page.locator('#agentCampaign')).toHaveValue('Manual Default');
+    await expect(page.locator('#agentCampaign')).toBeDisabled();
+    await expect(page.locator('#clickToDialButton')).toBeEnabled();
+    await mockCampaigns(page, { defaultCampaignId: '0' });
+    await page.locator('#loadCampaignsButton').click();
+    await expect(page.locator('#agentCampaign')).toBeEnabled();
+    await expect(page.locator('#clickToDialButton')).toBeDisabled();
+    await page.locator('#agentCampaign').selectOption('Manual Default');
+    await expect(page.locator('#clickToDialButton')).toBeEnabled();
+    await mockCampaigns(page, { defaultCampaignId: '0', selectAllowed: false, campaignIds: [] });
+    await page.locator('#loadCampaignsButton').click();
+    await expect(page.locator('#agentCampaign option')).toHaveCount(1);
+    await expect(page.locator('#clickToDialButton')).toBeDisabled();
+});
+
+test('allowed no-preselection stages dialing without forcing the current or default campaign', async ({ page }) => {
+    await signIn(page);
+    await mockCampaigns(page, { defaultCampaignId: '0', selectNoneAllowed: true });
+    await page.evaluate(() => {
+        const api = window.Five9.CrmSdk.interactionApi();
+        const original = api.executeRestApi;
+        api.executeRestApi = async params => {
+            const result = await original(params);
+            const body = JSON.parse(result.response);
+            return { ...result, response: params.path.endsWith('/campaigns_config') ? [body] : body };
+        };
+    });
+    await page.locator('#loadCampaignsButton').click();
+    await expect(page.locator('#agentCampaign')).toBeEnabled();
+    await expect(page.locator('#clickToDialButton')).toBeEnabled();
+    await page.locator('#clickToDialButton').click();
+    const dial = await page.evaluate(() => window.testSdk.calls.at(-1));
+    expect(dial.params.click2DialData).not.toHaveProperty('preselectedCampaignName');
+    expect(dial.params.click2DialData).not.toHaveProperty('useCurrentlySelectedCampaign');
+    expect(dial.params.click2DialData).not.toHaveProperty('defaultCampaign');
+});
+
+for (const failure of [
+    { status: 435, response: '{"message":"Not permitted"}' },
+    { status: 200, response: 'not JSON' },
+    { status: 200, response: '{}' },
+    { status: 200, response: JSON.stringify({ campaignIds: ['missing'], defaultCampaignId: '0', selectAllowed: true, selectNoneAllowed: false }) }
+]) {
+    test(`campaign loading reports invalid REST responses: ${JSON.stringify(failure)}`, async ({ page }) => {
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await signIn(page);
+        await mockCampaigns(page, {}, failure);
+        await page.locator('#loadCampaignsButton').click();
+        await expect(page.locator('#campaignStatus')).toContainText('Unable to load campaigns');
+        await expect(page.locator('#eventLog')).toContainText('Load agent campaigns failed');
+        await expect(page.locator('#loadCampaignsButton')).toBeEnabled();
+        await expect(page.locator('#campaignName')).toBeEnabled();
+        expect(errors).toEqual([]);
+    });
+}
+
+test('logout clears campaign selection and ignores late campaign responses', async ({ page }) => {
+    await signIn(page);
+    await mockCampaigns(page);
+    await page.locator('#loadCampaignsButton').click();
+    await expect(page.locator('#agentCampaign')).toHaveValue('Manual Default');
+    await page.evaluate(() => {
+        const api = window.Five9.CrmSdk.interactionApi();
+        const original = api.executeRestApi;
+        api.executeRestApi = params => params.path.endsWith('/campaigns_config')
+            ? new Promise(resolve => { window.testSdk.resolveCampaigns = resolve; })
+            : original(params);
+    });
+    await page.locator('#loadCampaignsButton').click();
+    await expect(page.locator('#clickToDialButton')).toBeDisabled();
+    await page.waitForFunction(() => !!window.testSdk.resolveCampaigns);
+    await page.evaluate(() => {
+        window.testSdk.application.loginStateChanged({ state: 'LOGGED_OUT' });
+        window.testSdk.application.loginStateChanged({ state: 'WORKING' });
+        window.testSdk.resolveCampaigns({ status: 200, response: [{
+            campaignIds: ['2'], defaultCampaignId: '2', selectAllowed: true, selectNoneAllowed: false
+        }] });
+    });
+    await expect(page.locator('#agentCampaign')).toBeDisabled();
+    await expect(page.locator('#agentCampaign option')).toHaveText(['Load campaigns first']);
+    await expect(page.locator('#campaignName')).toHaveValue('');
+    await expect(page.locator('#useCurrentCampaign')).toBeChecked();
+});
+
 test('call tools target the selected call and retain ended calls for disposition', async ({ page }) => {
     await signIn(page);
     await expect(page.locator('#getCavButton')).toBeDisabled();
@@ -178,6 +302,25 @@ test('call tools target the selected call and retain ended calls for disposition
     await expect(page.locator('#activeCall')).toHaveValue('');
     await expect(page.locator('#setDispositionButton')).toBeDisabled();
     await expect(page.locator('#activeCall option')).toHaveCount(2);
+});
+
+test('custom dial pad sends DTMF digits only while a call is active', async ({ page }) => {
+    await signIn(page);
+    await expect(page.locator('#dtmfKeys button').first()).toBeDisabled();
+    await page.evaluate(() => {
+        window.Five9.CrmSdk.interactionApi().sendDtmf = params => {
+            window.testSdk.calls.push({ name: 'sendDtmf', params });
+            return Promise.resolve();
+        };
+        window.testSdk.interaction.callStarted({ callData: { interactionId: 'call-1', number: '5550100' } });
+    });
+    await expect(page.locator('#dtmfKeys button')).toHaveCount(12);
+    await page.locator('#dtmfKeys button', { hasText: /^5$/ }).click();
+    await page.locator('#dtmfKeys button', { hasText: /^#$/ }).click();
+    await expect(page.locator('#dtmfSent')).toHaveValue('5#');
+    expect(await page.evaluate(() => window.testSdk.calls.filter(call => call.name === 'sendDtmf').map(call => call.params))).toEqual(['5', '#']);
+    await page.evaluate(() => window.testSdk.interaction.callFinished({ callData: { interactionId: 'call-1' } }));
+    await expect(page.locator('#dtmfKeys button').first()).toBeDisabled();
 });
 
 test('late call data cannot populate a different call', async ({ page }) => {
