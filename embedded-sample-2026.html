@@ -405,6 +405,19 @@
                                 click2dial
                             </button>
                         </div>
+                        <div class="flex flex-wrap items-end gap-3">
+                            <button type="button" id="loadCampaignsButton"
+                                    class="border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium py-2 px-4 rounded">
+                                Load agent campaigns
+                            </button>
+                            <div>
+                                <label for="agentCampaign" class="block text-sm font-medium text-gray-700 mb-1">Available manual-call campaigns</label>
+                                <select id="agentCampaign" disabled class="border border-gray-300 rounded px-3 py-2 text-sm w-56">
+                                    <option value="">Load campaigns first</option>
+                                </select>
+                            </div>
+                        </div>
+                        <p id="campaignStatus" role="status" class="text-xs text-gray-500">Load campaigns after sign-in, or use the campaign controls above.</p>
                         <div class="flex flex-wrap items-center gap-3">
                             <button type="button" id="objectVisitedButton"
                                     class="border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium py-2 px-4 rounded">
@@ -455,6 +468,27 @@
                                     <label for="dispositionTimeout" class="block text-sm font-medium text-gray-700">Timer value (optional)</label>
                                     <input type="text" id="dispositionTimeout" class="w-full border border-gray-300 rounded px-3 py-2 text-sm">
                                     <button type="button" id="setDispositionButton" class="border border-red-300 hover:bg-red-50 text-red-700 text-sm py-2 px-3 rounded">Set disposition</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="dtmfPad" class="pt-4 border-t border-gray-200 space-y-2">
+                            <div class="block text-sm font-medium text-gray-700">Custom dial pad (DTMF)</div>
+                            <p class="text-xs text-gray-500">
+                                Each key calls <code>interactionApi.sendDtmf(digit)</code> with the digit as a plain string. (The SDK docs show <code>{ char }</code>, but the adapter passes the argument straight to the softphone, which rejects an object.) There is no interaction ID, so tones go to the
+                                softphone&rsquo;s current call. Enabled while a call is tracked. You can also type digits (0-9, *, #) on the keyboard
+                                while the pad is focused.
+                            </p>
+                            <div class="flex flex-wrap items-start gap-4">
+                                <div id="dtmfKeys" class="grid grid-cols-3 gap-2 w-48" role="group" aria-label="DTMF dial pad"></div>
+                                <div class="space-y-2">
+                                    <label for="dtmfSent" class="block text-xs text-gray-500">Digits pressed this session</label>
+                                    <input type="text" id="dtmfSent" readonly
+                                           class="border border-gray-300 bg-gray-50 rounded px-3 py-2 text-sm font-mono w-56">
+                                    <div class="flex gap-2">
+                                        <button type="button" id="dtmfClearButton"
+                                                class="border border-gray-300 hover:bg-gray-50 text-sm py-1 px-3 rounded">Clear display</button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1041,13 +1075,29 @@
             let writePending = false;
             let callVariables = [];
             let customComponentsRegistered = false;
+            const agentCampaign = document.getElementById('agentCampaign');
+            const campaignName = document.getElementById('campaignName');
+            const useCurrentCampaign = document.getElementById('useCurrentCampaign');
+            const campaignStatus = document.getElementById('campaignStatus');
+            let campaignConfig = null;
+            let campaignsLoading = false;
+            let campaignRevision = 0;
+
+            function campaignSelectionMissing() {
+                return campaignConfig && !agentCampaign.value && !campaignConfig.selectNoneAllowed;
+            }
 
             function updateActions() {
                 ['clickToDialButton', 'objectVisitedButton', 'presenceButton', 'metadataButton', 'suggestedNumbersButton'].forEach(function (id) {
                     const button = document.getElementById(id);
-                    button.disabled = !adapterReady || (id === 'clickToDialButton' && clickToDialEnabled === false);
+                    button.disabled = !adapterReady || (id === 'clickToDialButton' &&
+                        (clickToDialEnabled === false || campaignsLoading || campaignSelectionMissing()));
                     button.title = button.disabled ? 'Waiting for the adapter to enable this action' : '';
                 });
+                document.getElementById('loadCampaignsButton').disabled = !adapterReady || campaignsLoading;
+                agentCampaign.disabled = !adapterReady || campaignsLoading || !campaignConfig || !campaignConfig.selectAllowed;
+                campaignName.disabled = campaignsLoading || !!campaignConfig;
+                useCurrentCampaign.disabled = campaignsLoading || !!campaignConfig;
                 const hasCall = adapterReady && activeCalls.has(activeCall.value);
                 activeCall.disabled = !adapterReady;
                 ['getCavButton', 'getDispositionsButton'].forEach(id => {
@@ -1055,6 +1105,11 @@
                 });
                 document.getElementById('setCavButton').disabled = !hasCall || !cavSelect.value || writePending;
                 document.getElementById('setDispositionButton').disabled = !hasCall || !dispositionSelect.value || writePending;
+                const dtmfEnabled = adapterReady && activeCalls.size > 0;
+                document.querySelectorAll('#dtmfKeys button, #dtmfClearButton').forEach(button => {
+                    button.disabled = !dtmfEnabled;
+                    button.title = dtmfEnabled ? '' : 'Available while a call is active';
+                });
             }
 
             function clearCallDetails() {
@@ -1096,6 +1151,13 @@
                 finishHookDecision('Error', 'Adapter session changed while awaiting a hook decision.');
                 adapterReady = false;
                 clickToDialEnabled = null;
+                campaignRevision += 1;
+                campaignsLoading = false;
+                campaignConfig = null;
+                agentCampaign.replaceChildren(new Option('Load campaigns first', ''));
+                campaignName.value = '';
+                useCurrentCampaign.checked = true;
+                campaignStatus.textContent = 'Load campaigns after sign-in, or use the campaign controls above.';
                 activeCalls.clear();
                 activeCall.replaceChildren(new Option('Select a call', ''));
                 clearCallDetails();
@@ -1258,6 +1320,88 @@
                     log('error', `${name} failed`, error instanceof Error ? error.message : error);
                 }
             }
+
+            async function createAgentRestApi(api) {
+                const metadata = await api.getMetadata();
+                if (!metadata || !metadata.agentId || !metadata.tenantId) {
+                    throw new Error('Agent and tenant IDs are missing from SDK metadata.');
+                }
+                async function get(path) {
+                    const result = await api.executeRestApi({ path: '/appsvcs/rs/svc' + path, method: 'GET', payload: null });
+                    if (!result || result.status < 200 || result.status >= 300 || !Number.isInteger(result.status)) {
+                        throw new Error(`Agent REST GET ${path} failed: ${JSON.stringify(result)}`);
+                    }
+                    return typeof result.response === 'string' ? JSON.parse(result.response) : result.response;
+                }
+                return {
+                    getCampaignsConfig: () => get(`/agents/${encodeURIComponent(metadata.agentId)}/campaigns_config`),
+                    getDomainCampaigns: () => get(`/orgs/${encodeURIComponent(metadata.tenantId)}/campaigns`)
+                };
+            }
+
+            function applyCampaignSelection() {
+                campaignName.value = agentCampaign.value;
+                useCurrentCampaign.checked = false;
+                updateActions();
+            }
+
+            agentCampaign.addEventListener('change', applyCampaignSelection);
+            document.getElementById('loadCampaignsButton').addEventListener('click', () => {
+                if (!requireSdk() || campaignsLoading) {
+                    return;
+                }
+                const revision = ++campaignRevision;
+                campaignsLoading = true;
+                campaignStatus.textContent = 'Loading manual-call campaigns...';
+                updateActions();
+                runSdkAction('Load agent campaigns', async () => {
+                    try {
+                        const rest = await createAgentRestApi(interactionApi);
+                        const [rawConfig, campaigns] = await Promise.all([rest.getCampaignsConfig(), rest.getDomainCampaigns()]);
+                        const config = Array.isArray(rawConfig) && rawConfig.length === 1 ? rawConfig[0] : rawConfig;
+                        if (!config || !Array.isArray(config.campaignIds) || !Array.isArray(campaigns) ||
+                            typeof config.selectAllowed !== 'boolean' || typeof config.selectNoneAllowed !== 'boolean' ||
+                            config.defaultCampaignId == null) {
+                            throw new Error('Unexpected campaign configuration or campaign list response.');
+                        }
+                        const options = config.campaignIds.map(id => {
+                            const campaign = campaigns.find(item => item && String(item.id) === String(id));
+                            if (!campaign || typeof campaign.name !== 'string' || !campaign.name) {
+                                throw new Error(`No campaign name returned for available campaign ${id}.`);
+                            }
+                            return new Option(campaign.name, campaign.name);
+                        });
+                        const defaultId = String(config.defaultCampaignId);
+                        const defaultCampaign = campaigns.find(item => item && String(item.id) === defaultId);
+                        if (defaultId !== '0' && (!defaultCampaign || !config.campaignIds.some(id => String(id) === defaultId))) {
+                            throw new Error('The default campaign is not in the available campaign list.');
+                        }
+                        if (revision !== campaignRevision || !adapterReady) {
+                            return;
+                        }
+                        const empty = new Option(config.selectNoneAllowed ? 'No preselection (choose in ADT)' : 'Select a campaign', '');
+                        empty.disabled = !config.selectNoneAllowed;
+                        agentCampaign.replaceChildren(empty, ...options);
+                        agentCampaign.value = defaultId === '0' ? '' : defaultCampaign.name;
+                        campaignConfig = config;
+                        applyCampaignSelection();
+                        campaignStatus.textContent = config.selectAllowed
+                            ? 'Select a campaign by name. No preselection stages the number for ADT to resolve. Reload to refresh settings.'
+                            : 'Campaign selection is locked by the administrator. The configured default is used; without an allowed selection, dial in ADT.';
+                        return { config, campaigns: options.map(option => option.value) };
+                    } catch (error) {
+                        if (revision === campaignRevision) {
+                            campaignStatus.textContent = 'Unable to load campaigns. Previous controls are unchanged; see the event log and retry to refresh.';
+                        }
+                        throw error;
+                    } finally {
+                        if (revision === campaignRevision) {
+                            campaignsLoading = false;
+                            updateActions();
+                        }
+                    }
+                });
+            });
 
             function registerCustomComponent() {
                 const enabled = document.getElementById('customComponentsToggle').checked;
@@ -1450,14 +1594,14 @@
             });
 
             document.getElementById('clickToDialButton').addEventListener('click', function () {
-                if (!requireSdk() || clickToDialEnabled === false) {
+                if (!requireSdk() || clickToDialEnabled === false || campaignsLoading || campaignSelectionMissing()) {
                     return;
                 }
                 const click2DialData = {
                     clickToDialNumber: document.getElementById('dialNumber').value.trim(),
                     crmObject: demoContacts[0]
                 };
-                const campaign = document.getElementById('campaignName').value.trim();
+                const campaign = campaignConfig ? agentCampaign.value : campaignName.value.trim();
                 if (!click2DialData.clickToDialNumber) {
                     log('error', 'Phone number is required');
                     return;
@@ -1588,6 +1732,47 @@
                 }
                 writeCallData('setDisposition', params);
             });
+
+            // Custom dial pad: each key sends one DTMF digit to the softphone's current call.
+            const dtmfKeys = document.getElementById('dtmfKeys');
+            const dtmfSent = document.getElementById('dtmfSent');
+
+            async function sendDtmfDigit(digit) {
+                if (!/^[0-9*#]$/.test(digit) || !adapterReady || activeCalls.size === 0) {
+                    return;
+                }
+                const params = digit; // a plain string; the softphone rejects { char: digit }
+                let sent = false;
+                await runSdkAction('interactionApi.sendDtmf', async () => {
+                    log('host', 'sendDtmf request', params);
+                    const response = await interactionApi.sendDtmf(params);
+                    // The adapter can resolve even when the softphone ignores the tone, so check the log.
+                    sent = true;
+                    return response;
+                });
+                if (sent) {
+                    dtmfSent.value += digit;
+                }
+            }
+
+            ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'].forEach(function (digit) {
+                const key = document.createElement('button');
+                key.type = 'button';
+                key.textContent = digit;
+                key.className = 'border border-gray-300 hover:bg-gray-50 disabled:opacity-50 text-lg font-medium py-2 rounded';
+                key.addEventListener('click', () => sendDtmfDigit(digit));
+                dtmfKeys.appendChild(key);
+            });
+            dtmfKeys.addEventListener('keydown', function (e) {
+                if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 && /[0-9*#]/.test(e.key)) {
+                    e.preventDefault();
+                    sendDtmfDigit(e.key);
+                }
+            });
+            document.getElementById('dtmfClearButton').addEventListener('click', function () {
+                dtmfSent.value = '';
+            });
+            updateActions();
 
             fis2Toggle.addEventListener('change', function () {
                 fis2Options.classList.toggle('hidden', !fis2Toggle.checked);

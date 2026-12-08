@@ -4,3 +4,5 @@ test-results/
 _site/
 *.pem
 .DS_Store
+
+scratch/

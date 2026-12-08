@@ -58,7 +58,21 @@ Some sign-in or embedded softphone workflows require trusted HTTPS. See the [dev
 2. Sign in to Five9. **SDK: loaded** means the JavaScript library is available; SDK actions stay disabled until the adapter reports `WORKING`. Click-to-dial also honors the adapter's enable/disable callbacks.
 3. Exercise click-to-dial, object navigation, presence, metadata, and suggested numbers. Suggested numbers use the phone field and a synthetic contact. Dialing depends on campaign configuration and can place a real call.
 4. For call variables or dispositions, choose a call in **Active call** and fetch the corresponding list. Select a returned item before writing. Writes require confirmation; setting a disposition may finish the call. The optional timer is passed through as the SDK's `timeout` string; use values appropriate for the disposition and tenant configuration.
-5. Test synthetic searches with one, multiple, zero, or rejected results. Inspect SDK events and request/result payloads in the filterable event log.
+5. During a call, use the **Custom dial pad (DTMF)** to send tones with `interactionApi.sendDtmf(digit)`. Pass the digit as a plain string: the SDK docs show `{ char }`, but the adapter forwards the argument to the softphone as-is, which rejects an object. There is no interaction ID, so tones go to the softphone's current call. The adapter may report success even if the softphone ignores a tone, so confirm in the call. The pad is enabled while a call is tracked.
+6. Test synthetic searches with one, multiple, zero, or rejected results. Inspect SDK events and request/result payloads in the filterable event log.
+
+### Selecting a manual-call campaign
+
+After sign-in, choose **Load agent campaigns** to populate **Available manual-call campaigns**. The selector applies the configured default and honors `selectAllowed` and `selectNoneAllowed`. Selecting a campaign supplies its exact name to `click2DialData.preselectedCampaignName`, rather than a campaign ID, and disables the competing typed-name/current-campaign controls until the session resets.
+
+The small `createAgentRestApi` helper in [the testbed](embedded-sample-2026.html) uses SDK `getMetadata()` for the agent/tenant IDs and `interactionApi.executeRestApi()` for two read-only requests:
+
+- `GET /appsvcs/rs/svc/agents/{agentId}/campaigns_config`: manual-call campaign IDs and selection rules.
+- `GET /appsvcs/rs/svc/orgs/{tenantId}/campaigns`: campaign names, filtered to those permitted IDs.
+
+`/agents/{agentId}/campaigns` is an inbound transfer/conference list, not the manual-call list. The helper checks HTTP status (REST errors can resolve the SDK promise) and decodes JSON responses. It uses the SDK's existing session; do not copy the Python wrapper's login, token, or routing layer into the browser.
+
+**No preselection (choose in ADT)** appears only when allowed. It omits campaign-selection flags and lets ADT resolve/prompt for a campaign; it does not force an unassigned-campaign call. If no campaign is selected and no-preselection is forbidden, click-to-dial is disabled. Reload the list after administrative changes; this sample does not subscribe to campaign-settings events. Logout/reload clears the list and ignores outstanding results. Errors appear in the status message and event log. Loading the list does not place calls; clicking **click2dial** can.
 
 ### Adapter and region presets
 
