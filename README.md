@@ -78,7 +78,7 @@ The small `createAgentRestApi` helper in [the testbed](embedded-sample-2026.html
 
 The [Five9 Connect](https://chromewebstore.google.com/detail/five9-connect/oidekcgdlmlkjajkhimpfipeonipibhc?hl=en&authuser=0) Chrome extension can turn `tel:` links on any web page into click-to-dial requests for your Five9 session. This is separate from the SDK's `click2dial` method above: the page needs only a standard link, with no SDK code.
 
-Try it with this sample link to Five9 support: [866-553-1459](tel:+18665531459)
+Try it with the sample link to Five9 support in section 2 of the [live testbed](https://five9developerprogram.github.io/Five9CRMSDKSamples/embedded-sample-2026.html) (or your local copy). GitHub does not render `tel:` links in READMEs, so the link must be clicked on the testbed page. The markup is:
 
 ```html
 <a href="tel:+18665531459">866-553-1459</a>
@@ -86,7 +86,7 @@ Try it with this sample link to Five9 support: [866-553-1459](tel:+18665531459)
 
 1. Install the Five9 Connect extension and sign in to Five9 through it.
 2. Open the extension's options and make sure the option to handle click-to-call events is **checked**. If it is cleared, the browser or operating system handles `tel:` links instead (for example, by offering to open FaceTime or another app) and the extension never sees the click.
-3. Select the link above. The number should be handed to Five9 for dialing.
+3. Select the `tel:` link on the testbed page. The number should be handed to Five9 for dialing.
 
 As with the SDK sample, dialing depends on your campaign configuration and can place a real call. Five9 support is a live number, so use it sparingly, or substitute an approved test number in the link.
 
