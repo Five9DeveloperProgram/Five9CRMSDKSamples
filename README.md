@@ -74,6 +74,22 @@ The small `createAgentRestApi` helper in [the testbed](embedded-sample-2026.html
 
 **No preselection (choose in ADT)** appears only when allowed. It omits campaign-selection flags and lets ADT resolve/prompt for a campaign; it does not force an unassigned-campaign call. If no campaign is selected and no-preselection is forbidden, click-to-dial is disabled. Reload the list after administrative changes; this sample does not subscribe to campaign-settings events. Logout/reload clears the list and ignores outstanding results. Errors appear in the status message and event log. Loading the list does not place calls; clicking **click2dial** can.
 
+### Test `tel:` click-to-dial with the Five9 Connect extension
+
+The [Five9 Connect](https://chromewebstore.google.com/detail/five9-connect/oidekcgdlmlkjajkhimpfipeonipibhc?hl=en&authuser=0) Chrome extension can turn `tel:` links on any web page into click-to-dial requests for your Five9 session. This is separate from the SDK's `click2dial` method above: the page needs only a standard link, with no SDK code.
+
+Try it with this sample link to Five9 support: [866-553-1459](tel:+18665531459)
+
+```html
+<a href="tel:+18665531459">866-553-1459</a>
+```
+
+1. Install the Five9 Connect extension and sign in to Five9 through it.
+2. Open the extension's options and make sure the option to handle click-to-call events is **checked**. If it is cleared, the browser or operating system handles `tel:` links instead (for example, by offering to open FaceTime or another app) and the extension never sees the click.
+3. Select the link above. The number should be handed to Five9 for dialing.
+
+As with the SDK sample, dialing depends on your campaign configuration and can place a real call. Five9 support is a live number, so use it sparingly, or substitute an approved test number in the link.
+
 ### Adapter and region presets
 
 Native dropdowns cover US, Canada, UK, and EU for Agent Desktop Toolkit, Zendesk, Oracle, MS Dynamics, Salesforce, Salesforce Lightning, Salesforce Fusion, and ServiceNow. The standalone Agent/Supervisor Desktop Plus applications are not included. No additional libraries are required. Changing a preset updates the editable URL and SSO preview, but does not reload the iframe until **Load adapter** is selected. Editing the URL switches to **Custom URL** and disables the region selector until another preset is chosen.
